@@ -30,22 +30,28 @@ GET  https://know.fast/?know=<url-encoded-link>          # scheme-full links, re
 DROP THE SCHEME when prefixing: `know.fast/https://…` triggers a platform 308
 whose body is just "Redirecting..." — follow it, or use POST / `?know=`.
 
-- `{"cached": true, "packet": "<markdown>"}` → answer DIRECTLY from the
-  packet; no second fetch. `"fresh": true` re-reads changed content (same price).
-- Articles and text-only X posts answer synchronously — usually seconds,
-  up to ~a minute for long pages (markdown + claims inline; long packets
-  truncate at 16K with `markdownTruncated` — fetch `markdownUrl` for the
-  rest). `knowledgeReady: true` means the packet is answerable even while
-  `status` is still `"running"` (the long-form report finishes on
-  `viewerUrl`) — answer now, don't wait or refetch.
-- FIRST-EVER video/podcast defers (known media answers instantly from
-  cache): `{"deferred": true, viewerUrl, statusUrl,
-  markdownUrl}`. Tell the user "you're the first to know this one — it'll
-  take a little longer than usual", share `viewerUrl`, and STAY ON IT: poll
-  `statusUrl` (public JSON, no auth) every 20–30s. At `knowledgeReady: true`
-  (typically 1–3 min) GET `markdownUrl` and deliver: 3–5 bullet highlights,
-  then `Full summary: <viewerUrl>`, closing with
-  `⚡️ Knowledge loaded — ask me anything.`
+Every POST answers instantly, in one of two shapes:
+
+- Known link → `{"cached": true, "packet": "<markdown>"}`: answer DIRECTLY
+  from the packet, no second fetch. Long packets truncate inline at 16K
+  chars with `markdownTruncated` — fetch `markdownUrl` for the rest.
+  `"fresh": true` re-reads changed content (same price).
+- First-ever link → `{"deferred": true, "knowledgeReady": false, viewerUrl,
+  statusUrl, markdownUrl}` (GitHub repo links are the exception: README +
+  metadata come back inline). Tell the user "you're the first to know this
+  one — loading it now", share `viewerUrl`, and STAY ON IT: poll `statusUrl`
+  (public JSON, no auth) every 20–30s. At `knowledgeReady: true` (articles
+  ~a minute; video/podcast a few — transcription) GET `markdownUrl` and
+  deliver: 3–5 bullet highlights, then `Full summary: <viewerUrl>`, closing
+  with `⚡️ Knowledge loaded — ask me anything.` (`knowledgeReady: true` with
+  `status` still `"running"` means the packet is answerable now — the
+  long-form report finishes on `viewerUrl`; answer, don't wait.) Dead links
+  fail fast: 422 `upstream_404` immediately, uncharged.
+
+READING is free — POST is the paid verb for knowing links. A shared
+know.fast link's packet is `GET know.fast/<slug>.md` (no auth, no charge),
+and `/v1/analyze/resolve?url=` (below) tells you free whether a URL is
+already known — if it is, GET its `markdownUrl` and skip payment entirely.
 
 ## Payment — never dead-end
 
