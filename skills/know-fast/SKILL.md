@@ -1,105 +1,127 @@
 ---
 name: know-fast
-description: |
-  Turn any link (article, YouTube, X post, podcast, paper, PDF, GitHub repo) into cited knowledge via know.fast. Use when the user shares a URL to read, summarize, or analyze; when you need a page's content without scraping it yourself; or to verify claims from a shared know.fast link. Flat $0.01 per call, keyless trial, instant for any link already known.
+description: "Turn any link into a cited knowledge packet ($0.01)"
+version: 1.0.0
+author: Researcher (https://know.fast)
 license: MIT
+platforms: [linux, macos, windows]
 metadata:
-  author: Researcher
-  homepage: https://know.fast
-  source: https://github.com/researcher-now/skill
+  hermes:
+    tags: [Research, Knowledge, Articles, Video, Podcasts, API, HTTP-402]
+    related_skills: [mpp-agent]
+required_environment_variables:
+  - name: KNOW_FAST_API_KEY
+    prompt: "know.fast API key (optional — keyless calls work without one)"
+    help: "Your first paid call returns one as agentApiKey in the response body. RESEARCHER_API_KEY is honored as a fallback."
+    required_for: "reusing your durable key across sessions"
 ---
 
 # know.fast
 
-Link in, knowledge out. Every URL becomes a durable knowledge page plus a
-token-lean markdown packet. Links are unique: anything anyone has already
-known answers instantly. Every call is a flat $0.01 — no quotes, no budgets.
+Send any URL (article, YouTube, X post, podcast, paper, PDF, GitHub repo) to
+the know.fast API and get back a compact knowledge packet — summary, key
+claims, facts, quotes — plus a durable viewer page. Flat $0.01 per link.
+Links already known to the service answer instantly from cache. Plain curl
+via the `terminal` tool; no dependencies.
 
-Contract version: `2026-07-06`. Every response stamps `X-Researcher-Contract`;
-when it differs from this line, re-fetch `https://know.fast/agent.txt` (the
-full contract — this skill is the compact core) before continuing.
+Canonical contract: https://know.fast/agent.txt (responses stamp
+`X-Researcher-Contract`; if it differs from your notes, re-fetch that file
+with `web_extract`).
 
-## Know a link
+## When to Use
 
-```
-POST https://know.fast/            {"url": "<link>"}     # canonical; never redirects
-GET  https://know.fast/<url-without-scheme>              # e.g. know.fast/example.com/post
-GET  https://know.fast/?know=<url-encoded-link>          # scheme-full links, redirect-proof
-```
+- The user shares a URL and wants it read, summarized, or analyzed.
+- You need a page's content — including video/podcast transcripts — without
+  scraping or transcribing it yourself.
+- You need to verify claims from a shared know.fast link.
 
-DROP THE SCHEME when prefixing: `know.fast/https://…` triggers a platform 308
-whose body is just "Redirecting..." — follow it, or use POST / `?know=`.
+## Quick Reference
 
-Every POST answers instantly, in one of two shapes:
+| Action | Command |
+|--------|---------|
+| Know a link (paid, $0.01) | `curl -sS -D- -X POST https://know.fast/ -H 'Content-Type: application/json' -H "Idempotency-Key: $(uuidgen)" -d '{"url": "<link>"}'` (add the auth header from Procedure step 1) |
+| Free existence check (no charge) | `curl -sS "https://know.fast/v1/analyze/resolve?url=<url-encoded-link>"` |
+| Poll a deferred run (free, no auth) | `curl -sS "<statusUrl from the POST response>"` |
+| Fetch the finished packet (free) | `curl -sS "<markdownUrl from the POST response>"` |
+| Query-slice a packet (free) | `curl -sS "https://know.fast/<slug>.md?q=<terms>"` |
 
-- Known link → `{"cached": true, "packet": "<markdown>"}`: answer DIRECTLY
-  from the packet, no second fetch. Long packets truncate inline at 16K
-  chars with `markdownTruncated` — fetch `markdownUrl` for the rest.
-  `"fresh": true` re-reads changed content (same price).
-- First-ever link → `{"deferred": true, "knowledgeReady": false, viewerUrl,
-  statusUrl, markdownUrl}` (GitHub repo links are the exception: README +
-  metadata come back inline). Tell the user "you're the first to know this
-  one — loading it now", share `viewerUrl`, and STAY ON IT: poll `statusUrl`
-  (public JSON, no auth) every 20–30s. At `knowledgeReady: true` (articles
-  ~a minute; video/podcast a few — transcription) GET `markdownUrl` and
-  deliver: 3–5 bullet highlights, then `Full summary: <viewerUrl>`, closing
-  with `⚡️ Knowledge loaded — ask me anything.` (`knowledgeReady: true` with
-  `status` still `"running"` means the packet is answerable now — the
-  long-form report finishes on `viewerUrl`; answer, don't wait.) Dead links
-  fail fast: 422 `upstream_404` immediately, uncharged.
+## Procedure
 
-READING is free — POST is the paid verb for knowing links. A shared
-know.fast link's packet is `GET know.fast/<slug>.md` (no auth, no charge),
-and `/v1/analyze/resolve?url=` (below) tells you free whether a URL is
-already known — if it is, GET its `markdownUrl` and skip payment entirely.
+1. **Auth.** Send `Authorization: Bearer $KNOW_FAST_API_KEY` if set (fallback:
+   `$RESEARCHER_API_KEY`). No key? POST anyway — keyless calls are accepted,
+   and your first paid call returns a durable key in the response body as
+   `agentApiKey` (`agentKeyStatus: "created"`, shown once; also echoed in the
+   `X-Researcher-Agent-Key` response header). Store it as the
+   `KNOW_FAST_API_KEY` environment variable — Hermes' secure skill setup
+   prompts for it on load and passes it through to terminal sandboxes — and
+   reuse it on every later call.
+2. **POST the link** (always include an `Idempotency-Key` header — honored
+   for 7 days, makes retries free):
 
-## Payment — never dead-end
+   ```bash
+   curl -sS -D- -X POST https://know.fast/ \
+     -H 'Content-Type: application/json' \
+     -H "Authorization: Bearer $KNOW_FAST_API_KEY" \
+     -H "Idempotency-Key: $(uuidgen)" \
+     -d '{"url": "https://example.com/post"}'
+   ```
 
-- No key, no wallet? Just POST: you get a 10-read keyless trial (metered per
-  caller network, so `trial.freeReadsRemaining` in the response is the
-  truth), and the response body returns a durable `agentApiKey`
-  (`agentKeyStatus: "created"`, shown once) — store it and send it as
-  `Authorization: Bearer` from then on.
-- A 402 carries an x402/MPP session challenge in `WWW-Authenticate` — authorize
-  it from a wallet and the call proceeds (deposit ≈ $0.25 covers ~25 knows;
-  unspent funds refund at close; `code: "session_exhausted"` → authorize the
-  fresh challenge and keep going). Can't satisfy it? The 402 body says exactly
-  how to proceed — read it instead of giving up.
-- Failures are structured `{code, stage, retryable, charged: false}` — you are
-  not charged for failures. 422 = permanently unknowable, don't retry;
-  502/504 = transient, retry or replay your `Idempotency-Key` (honored 7 days)
-  to attach to finished work free. First-ever MEDIA past the daily
-  transcription allowance answers 429 — known media is unaffected.
+3. **Read the response** — every call answers instantly, one of two shapes:
+   - `{"cached": true, "knowledgeReady": true, "packet": "<markdown>"}` —
+     the knowledge is inline. Answer directly from the packet; no second
+     fetch. Pass `"fresh": true` in the body to re-read changed content
+     (same price).
+   - `{"deferred": true, "knowledgeReady": false, "viewerUrl": ...,
+     "statusUrl": ..., "markdownUrl": ..., "runId": ...}` — you are the
+     first to know this link. Tell the user exactly that ("you're the first
+     to know this one — it takes a little longer than usual"), share
+     `viewerUrl` immediately, then poll `statusUrl` every 20–30 s (public
+     JSON, no auth needed; with a key you may instead poll
+     `GET https://know.fast/v1/runs/<runId>/job`). Articles land in about a
+     minute; video/podcast transcription takes 2–8 minutes. Do not end your
+     turn while it runs. The moment the status reports
+     `knowledgeReady: true`, GET `markdownUrl` for the packet.
+4. **Deliver.** 3–5 bullet highlights from the packet, then
+   `Full summary: <viewerUrl>` — always surface the viewerUrl — and close
+   with `⚡️ Knowledge loaded — ask me anything.` on its own line.
 
-## Read efficiently
+## Payment (HTTP 402)
 
-- Packet reads (`GET know.fast/<slug>.md`) accept `?q=<terms>` (aliases
-  objective/o/keywords/k): claims, facts, and code blocks slice to your query —
-  deterministic, instant, free; the summary stays complete.
-- `GET know.fast/v1/analyze/resolve?url=<link>` → `{known, viewerUrl,
-  markdownUrl}` or 404 — free existence check, no charge.
-- Full evidence per source (URLs come from the packet):
-  `GET know.fast/public/research-runs/by-slug/<slug>/sources/<id>/package` —
-  `files/source/source.md` (clean full text), `files/evidence.json` (graded
-  claims/quotes), `files/transcript/transcript.md` (timestamped, media),
-  `files/metadata.json`.
-- Responses carry `X-Know-Cache`, `X-Know-Cost-Usd`, `X-Know-Tokens`, and
-  `X-Know-Tokens-Saved` telemetry headers.
+- A call with no key and no usable wallet still gets a structured answer —
+  read the 402 body; it states exactly how to proceed. Never dead-end.
+- The `402` carries an x402/MPP session challenge in `WWW-Authenticate`.
+  Authorize it with an MPP client (see the `mpp-agent` skill) and the call
+  proceeds. The suggested deposit (~$0.25) covers ~25 calls; unspent funds
+  are refunded when the channel closes.
+- `code: "session_exhausted"` → authorize the fresh challenge in the same
+  response's `WWW-Authenticate` and keep going.
 
-## Delivery
+## Pitfalls
 
-Answer from the packet, cite what you used (citation handle:
-`researcher:source:<sourceId>`), and share the `viewerUrl` so the human can
-read the durable page. Deliver highlights plus the link — never paste a whole
-packet into chat.
+- **Never re-send the paid POST after a failure or timeout.** The first
+  response's `statusUrl` / `runId` is your handle — poll it (free), or
+  replay the same `Idempotency-Key` to attach to the finished work at no
+  charge. Re-POSTing without it risks paying twice for work already done.
+- Failures return structured `{code, stage, retryable, charged: false}` —
+  you are not charged for failures. `422` (e.g. `upstream_404` for dead
+  links) = the URL permanently cannot be known, don't retry. `502/504` =
+  transient, retry shortly or replay your `Idempotency-Key`.
+- The GET prefix form `know.fast/https://…` (scheme left in the path)
+  triggers a platform `308` whose body is just "Redirecting..." — follow
+  the redirect, or use POST, which never redirects.
+- First-ever media links draw from a daily transcription allowance; past it
+  the POST answers `429` until the next UTC day. Already-known media is
+  unaffected.
+- Inline packet markdown truncates at 16K chars (`markdownTruncated: true`)
+  — fetch `markdownUrl` for the rest.
+- Don't paste a whole packet into chat — deliver highlights plus the
+  `viewerUrl`.
 
-## Other surfaces
+## Verification
 
-- MCP: `https://know.fast/mcp` (streamable HTTP, keyless x402) — tools
-  `know` and `know_status`.
-- Hermes agents: `pip install know-fast` — a ⚡️ `know` tool + `know-fast`
-  web-extract provider that speak this contract natively.
-- Native Base x402: `POST https://know.fast/v1/x402/know` (USDC on Base,
-  same flat $0.01, no account).
-- Deep multi-source research, standing topics, and persona consults live on
-  the parent stack: `https://researcher.now/agent.txt`.
+- A successful know returns `viewerUrl` in the body and stamps
+  `X-Know-Cache: hit|miss`, `X-Know-Cost-Usd`, and `X-Know-Tokens-Saved`
+  response headers (use `curl -D-` to see them).
+- `curl -sS "https://know.fast/v1/analyze/resolve?url=<link>"` →
+  `{"known": true, "viewerUrl": ..., "markdownUrl": ...}` confirms the link
+  is durably known — free, no charge.
