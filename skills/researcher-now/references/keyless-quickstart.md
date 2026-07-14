@@ -22,6 +22,9 @@ tempo request https://researcher.now/v1/analyze --json '{"url":"https://…"}'
 # Ask an expert persona:
 tempo request https://researcher.now/v1/entities/paul-graham/chat \
   --json '{"message":"your question"}'
+# Ask a persona group (a panel — GET /v1/groups lists panels + prices, free):
+tempo request https://researcher.now/v1/groups/founders-desk/chat \
+  --json '{"message":"your question"}'
 ```
 
 The response includes `agentApiKey` (also the `X-Researcher-Agent-Key` header).
@@ -39,10 +42,10 @@ mppx https://researcher.now/v1/runs -J '{"source":{"type":"topic","topic":"…"}
 
 Point any x402-capable MCP client at `https://researcher.now/mcp` with your wallet.
 The handshake needs no auth; paid tools (`deep_research`, `analyze_article`,
-`analyze_video`, `ask_persona`, `ask_corpus`) answer `402` with an MPP session challenge the
-client authorizes from the wallet, then provisions an account and returns the key
-in `X-Researcher-Agent-Key`. Free tools (`list_personas`, `recall_research`, …)
-need no payment.
+`analyze_video`, `ask_persona`, `ask_corpus`, `ask_group`) answer `402` with an MPP
+session challenge the client authorizes from the wallet, then provisions an account
+and returns the key in `X-Researcher-Agent-Key`. Free tools (`list_personas`,
+`list_groups`, `recall_research`, …) need no payment.
 
 First corpus ask:
 
