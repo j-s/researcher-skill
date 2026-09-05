@@ -15,7 +15,7 @@ Link in, knowledge out. Every URL becomes a durable knowledge page plus a
 token-lean markdown packet. Links are unique: anything anyone has already
 known answers instantly. Every call is a flat $0.01 — no quotes, no budgets.
 
-Contract version: `2026-07-14`. Every response stamps `X-Researcher-Contract`;
+Contract version: `2026-09-05`. Every response stamps `X-Researcher-Contract`;
 when it differs from this line, re-fetch `https://know.fast/agent.txt` (the
 full contract — this skill is the compact core) before continuing.
 
